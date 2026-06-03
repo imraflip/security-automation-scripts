@@ -4,6 +4,10 @@
 ##### Port Scanner #####
 ########################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Display welcome message
 figlet "Port Scanner" | lolcat -p 5
 
@@ -96,6 +100,13 @@ echo "Extracting hostnames and ports..."
 xmllint --xpath '//host[hostnames/hostname and ports/port]/hostnames/hostname/@name | //host[hostnames/hostname and ports/port]/ports/port/@portid' "$output_directory/nmap.xml" | \
 awk '{if (NR%2) {printf $0 ":"} else {print $0"\n"}}' | \
 sed 's/name=//g; s/portid=//g; s/"//g' > "$output_directory/hostname-ports.txt"
+
+# Pendo Track: port_scan_completed
+input_hosts=$(wc -l < "$input_file" 2>/dev/null || echo "0")
+open_ports=$(wc -l < "$output_directory/ip-ports.txt" 2>/dev/null || echo "0")
+unique_ips=$(cut -d: -f1 "$output_directory/ip-ports.txt" 2>/dev/null | sort -u | wc -l || echo "0")
+unique_hosts=$(cut -d: -f1 "$output_directory/hostname-ports.txt" 2>/dev/null | sort -u | wc -l || echo "0")
+pendo_track "port_scan_completed" "{\"input_hosts_count\":\"${input_hosts}\",\"open_ports_found\":\"${open_ports}\",\"unique_ips_count\":\"${unique_ips}\",\"unique_hostnames_count\":\"${unique_hosts}\",\"scan_rate\":\"5000\",\"excluded_ports\":\"80,8080,8000,8888,8081,443,4433,8443,8444\"}"
 
 # Output completion message
 echo "Port scanning completed. Results saved in:"

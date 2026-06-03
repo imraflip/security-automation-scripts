@@ -4,6 +4,10 @@
 ##### JS Files Enumerator #####
 ###############################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Display welcome message
 figlet -f mini "JS Files Enumerator" | lolcat -p 1
 
@@ -124,5 +128,12 @@ if [ -f "$output_directory/urlstojs.txt" ] && [ -f "$output_directory/getjs.txt"
     echo "Combined JS files enumeration completed. Results saved in:"
     echo "$output_directory/jsfiles.txt."
 fi
+
+# Pendo Track: javascript_files_enumerated
+js_total=$(wc -l < "$output_directory/jsfiles.txt" 2>/dev/null || echo "0")
+getjs_count=$(wc -l < "$output_directory/getjs.txt" 2>/dev/null || echo "0")
+jsfinder_count=$(wc -l < "$output_directory/jsfinder.txt" 2>/dev/null || echo "0")
+subjs_count=$(wc -l < "$output_directory/subjs.txt" 2>/dev/null || echo "0")
+pendo_track "javascript_files_enumerated" "{\"target_url\":\"${input_file}\",\"total_js_files_found\":\"${js_total}\",\"getjs_count\":\"${getjs_count}\",\"jsfinder_count\":\"${jsfinder_count}\",\"subjs_count\":\"${subjs_count}\",\"mode\":\"${mode}\"}"
 
 echo "Script completed successfully."

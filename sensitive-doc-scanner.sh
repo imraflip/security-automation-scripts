@@ -4,6 +4,10 @@
 ##### Sensitive Document Scanner #####
 ######################################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Display welcome message
 figlet -f mini "Sensitive Document Scanner" | lolcat -p 1
 
@@ -127,6 +131,8 @@ scan_pdf() {
             if echo "$content" | grep -Eaiq "$keyword"; then
                 # Save the URL to the output file
                 echo "[Sensitive file found] at $url" >> "$output_dir/pdf-secret.txt"
+                # Pendo Track: sensitive_document_found
+                pendo_track "sensitive_document_found" "{\"document_url\":\"${url}\",\"document_type\":\"pdf\",\"matched_keyword\":\"${keyword}\"}"
                 # Set the flag to true
                 found=true
                 # Break the loop after finding the first match
@@ -179,6 +185,8 @@ scan_word() {
             if echo "$content" | grep -Eaiq "$keyword"; then
                 # Save the URL to the output file
                 echo "[Sensitive file found] at $url" >> "$output_dir/doc-secret.txt"
+                # Pendo Track: sensitive_document_found
+                pendo_track "sensitive_document_found" "{\"document_url\":\"${url}\",\"document_type\":\"word\",\"matched_keyword\":\"${keyword}\"}"
                 # Set the flag to true
                 found=true
                 # Break the loop after finding the first match
@@ -234,6 +242,8 @@ scan_excel() {
             if echo "$content" | grep -Eaiq "$keyword"; then
                 # Save the URL to the output file
                 echo "[Sensitive file found] at $url" >> "$output_dir/xls-secret.txt"
+                # Pendo Track: sensitive_document_found
+                pendo_track "sensitive_document_found" "{\"document_url\":\"${url}\",\"document_type\":\"excel\",\"matched_keyword\":\"${keyword}\"}"
                 # Set the flag to true
                 found=true
                 # Break the loop after finding the first match
@@ -267,5 +277,16 @@ if [ "$scan_pdf" = false ] && [ "$scan_word" = false ] && [ "$scan_excel" = fals
     display_usage
     exit 1
 fi
+
+# Pendo Track: sensitive_document_scan_completed
+docs_scanned=$(wc -l < "$input_file" 2>/dev/null || echo "0")
+sensitive_pdfs=$(wc -l < "$output_directory/pdf-secret.txt" 2>/dev/null || echo "0")
+sensitive_docs=$(wc -l < "$output_directory/doc-secret.txt" 2>/dev/null || echo "0")
+sensitive_xls=$(wc -l < "$output_directory/xls-secret.txt" 2>/dev/null || echo "0")
+doc_types=""
+[ "$scan_pdf" = true ] && doc_types="pdf"
+[ "$scan_word" = true ] && doc_types="${doc_types:+${doc_types},}word"
+[ "$scan_excel" = true ] && doc_types="${doc_types:+${doc_types},}excel"
+pendo_track "sensitive_document_scan_completed" "{\"documents_scanned_count\":\"${docs_scanned}\",\"sensitive_pdfs_found\":\"${sensitive_pdfs}\",\"sensitive_docs_found\":\"${sensitive_docs}\",\"sensitive_xls_found\":\"${sensitive_xls}\",\"document_types_scanned\":\"${doc_types}\"}"
 
 echo "File scanning completed. Results saved in the specified output directory."

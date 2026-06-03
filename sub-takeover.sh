@@ -4,6 +4,10 @@
 #========== Subdomain Takeover Checker ==========#
 #################################################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Display welcome message
 figlet -f mini "Subdomain Takeover Checker" | lolcat -p 1
 
@@ -75,6 +79,13 @@ nuclei -l "$input_file" -t ~/cent-nuclei-templates -tags takeover -o "$output_di
 # Run subzy for subdomain takeover
 echo "Running subzy for subdomain takeover..."
 subzy run --targets "$input_file --concurrency 20 -hide_fails --https --verify_ssl --vuln --output $output_directory/subzy-takeover.txt"
+
+# Pendo Track: subdomain_takeover_scan_completed
+input_sub_count=$(wc -l < "$input_file" 2>/dev/null || echo "0")
+nuclei_takeover=$(wc -l < "$output_directory/nuclei-takeover.txt" 2>/dev/null || echo "0")
+subzy_findings=$(wc -l < "$output_directory/subzy-takeover.txt" 2>/dev/null || echo "0")
+vuln_count=$((nuclei_takeover + subzy_findings))
+pendo_track "subdomain_takeover_scan_completed" "{\"input_subdomains_count\":\"${input_sub_count}\",\"nuclei_takeover_findings\":\"${nuclei_takeover}\",\"subzy_findings\":\"${subzy_findings}\",\"vulnerable_subdomains_count\":\"${vuln_count}\"}"
 
 # Output completion message
 echo "Subdomain takeover scan completed. Results saved in:"

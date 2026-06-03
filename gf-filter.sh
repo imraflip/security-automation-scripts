@@ -4,6 +4,10 @@
 ##### gf Filtering #####
 ########################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Display welcome message
 figlet -f mini "gf Filtering" | lolcat -p 1
 
@@ -194,6 +198,18 @@ elif [ "$mode" == "S" ]; then
     done < "$input_file"
 
 fi
+
+# Pendo Track: gf_pattern_filtering_completed
+gf_input_count=$(wc -l < "$input_file" 2>/dev/null || echo "0")
+gf_total_matches=0
+gf_patterns_with_hits=0
+for f in "$output_directory"/results_*.txt; do
+    if [ -f "$f" ] && [ -s "$f" ]; then
+        gf_total_matches=$((gf_total_matches + $(wc -l < "$f")))
+        gf_patterns_with_hits=$((gf_patterns_with_hits + 1))
+    fi
+done
+pendo_track "gf_pattern_filtering_completed" "{\"mode\":\"${mode}\",\"input_endpoints_count\":\"${gf_input_count}\",\"patterns_checked\":\"${#patterns[@]}\",\"patterns_with_matches\":\"${gf_patterns_with_hits}\",\"total_matches_found\":\"${gf_total_matches}\"}"
 
 # Display end message
 echo "gf filtering completed. Results saved to the respective files."

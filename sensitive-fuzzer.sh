@@ -4,6 +4,10 @@
 ##### Sensitive Fuzzer #####
 ############################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Display welcome message
 figlet -f mini "Sensitive Fuzzer" | lolcat -p 1
 
@@ -150,7 +154,16 @@ if [ "$mode" = "U" ]; then
     #
     # Select a random user agent
     random_user_agent=${user_agents[RANDOM % ${#user_agents[@]}]}
-    nuclei -u "$target_domain" -t ~/cent-nuclei-templates -tags cve,cves -o "$output_directory/nuclei-cves.txt" -silent -fr -fhr -H "'User-Agent: $random_user_agent'" -timeout 30 -retries 5 -ss host-spray 
+    nuclei -u "$target_domain" -t ~/cent-nuclei-templates -tags cve,cves -o "$output_directory/nuclei-cves.txt" -silent -fr -fhr -H "'User-Agent: $random_user_agent'" -timeout 30 -retries 5 -ss host-spray
+
+    # Pendo Track: sensitive_endpoint_fuzzing_completed
+    sensitive_files=0
+    for f in "$output_directory"/*.result.txt; do
+        [ -f "$f" ] && sensitive_files=$((sensitive_files + $(wc -l < "$f" 2>/dev/null || echo "0")))
+    done
+    nuclei_exp_count=$(wc -l < "$output_directory/nuclei-exposures.txt" 2>/dev/null || echo "0")
+    nuclei_cve_count=$(wc -l < "$output_directory/nuclei-cves.txt" 2>/dev/null || echo "0")
+    pendo_track "sensitive_endpoint_fuzzing_completed" "{\"target_domain\":\"${target_domain}\",\"wordlists_used\":\"${#wordlists[@]}\",\"sensitive_files_found\":\"${sensitive_files}\",\"nuclei_exposures_count\":\"${nuclei_exp_count}\",\"nuclei_cves_count\":\"${nuclei_cve_count}\",\"mode\":\"${mode}\"}"
 fi
 
 #
