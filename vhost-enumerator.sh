@@ -4,6 +4,10 @@
 ##### VHost Enumerator #####
 ############################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Display welcome message
 figlet "VHost Enumerator" | lolcat -p 5
 
@@ -117,6 +121,10 @@ ffuf -w ~/Wordlists/Subdomain/subdomain_wordlist.txt -u "http://$target_ip" -H "
 
 # Clean up temporary file
 rm "$output_directory/temp-fuzzing.json"
+
+# Pendo Track: vhost_enumeration_completed
+vhosts_found=$(jq '.results | length' "$output_directory/vhost.json" 2>/dev/null || echo "0")
+pendo_track "vhost_enumeration_completed" "{\"target_domain\":\"${target_domain}\",\"target_ip\":\"${target_ip}\",\"default_response_size\":\"${default_size}\",\"vhosts_found_count\":\"${vhosts_found}\"}"
 
 # Display end message
 echo "VHost enumeration completed. Results saved in: $output_directory/vhost.json"

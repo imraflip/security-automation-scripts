@@ -4,6 +4,10 @@
 ##### Open Redirect Finder #####
 ################################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 cat endpoints.txt | uro| gf redirect > endpoints-redirect.txt
 
 # Array untuk menyimpan payload
@@ -113,6 +117,8 @@ while IFS= read -r endpoint; do
         if echo "$response" | grep -q "Location: $modified_payload"; then
             # Print vulnerable endpoint and append to output file
             echo "VULN! $endpoint (Payload: $modified_payload)" >> "$output_file"
+            # Pendo Track: open_redirect_found
+            pendo_track "open_redirect_found" "{\"endpoint_url\":\"${endpoint}\",\"payload_used\":\"${modified_payload}\",\"base_domain\":\"${base_domain}\"}"
         fi
     done
 done < endpoints-redirect.txt

@@ -4,6 +4,10 @@
 #========== Web Crawler ==========#
 ###################################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Define script variables
 working_dir="/root/Recon/web-crawling"
 resolvers_file="/root/Wordlists/Subdomain/resolvers.txt"
@@ -267,6 +271,8 @@ find_new_endpoints() {
     for endpoint in $new_endpoints; do
         if ! echo "$existing_endpoints" | grep -qx "$endpoint"; then
             mysql -u "$DB_USER" -D "$DB_NAME" -e "INSERT INTO endpoints (url) VALUES ('$endpoint')"
+            # Pendo Track: new_endpoint_discovered
+            pendo_track "new_endpoint_discovered" "{\"endpoint_url\":\"${endpoint}\",\"target_url\":\"${target_url}\"}"
             # echo "[+] Inserted new endpoint: $endpoint" | notify -pc "$notify_config_file"
         fi
     done
@@ -306,6 +312,16 @@ perform_crawling() {
 
         gather_and_filter_endpoints
         find_new_endpoints
+
+        # Pendo Track: web_crawling_completed
+        local total_eps new_eps filtered_eps is_authenticated
+        total_eps=$(wc -l < "$working_dir/endpoints.txt" 2>/dev/null || echo "0")
+        new_eps=$(mysql -u "$DB_USER" -D "$DB_NAME" -N -B -se "SELECT COUNT(*) FROM endpoints WHERE url LIKE '${target_url}%'" 2>/dev/null || echo "0")
+        filtered_eps=$(wc -l < "$working_dir/filtered-endpoints.txt" 2>/dev/null || echo "0")
+        is_authenticated="false"
+        [ -n "$cookies" ] && is_authenticated="true"
+        pendo_track "web_crawling_completed" "{\"target_url\":\"${target_url}\",\"total_endpoints_found\":\"${total_eps}\",\"new_endpoints_count\":\"${new_eps}\",\"filtered_endpoints_count\":\"${filtered_eps}\",\"authenticated\":\"${is_authenticated}\"}"
+
         clean_up
     }
 
@@ -353,6 +369,13 @@ main() {
         perform_crawling
 
         echo "[*] Web crawling completed."
+
+        # Pendo Track: web_crawling_cycle_completed
+        local total_crawled total_new_ep total_filtered_ep
+        total_crawled=$(mysql -u "$DB_USER" -D "$DB_NAME" -N -B -se "SELECT COUNT(DISTINCT url) FROM endpoints" 2>/dev/null || echo "0")
+        total_new_ep=$(mysql -u "$DB_USER" -D "$DB_NAME" -N -B -se "SELECT COUNT(*) FROM endpoints" 2>/dev/null || echo "0")
+        total_filtered_ep=$(mysql -u "$DB_USER" -D "$DB_NAME" -N -B -se "SELECT COUNT(*) FROM filtered_endpoints" 2>/dev/null || echo "0")
+        pendo_track "web_crawling_cycle_completed" "{\"total_urls_crawled\":\"${total_crawled}\",\"total_new_endpoints\":\"${total_new_ep}\",\"total_filtered_endpoints\":\"${total_filtered_ep}\"}"
 
         sleep $((3600 * 12))  # Sleep for 12 hours
     done

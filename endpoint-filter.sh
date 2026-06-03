@@ -4,6 +4,10 @@
 #========== Endpoint Filter ==========#
 #######################################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Display welcome message
 figlet "Endpoint Filter" | lolcat -p 5
 
@@ -205,6 +209,14 @@ elif [ "$mode" = "E" ]; then
         echo "No authentication endpoints found. No output file created."
     fi
 fi
+
+# Pendo Track: endpoint_filtering_completed
+auth_ep_count=$(wc -l < "$output_directory/nuclei-auth-endpoints.txt" 2>/dev/null || echo "0")
+api_ep_count=$(wc -l < "$output_directory/nuclei-apis.txt" 2>/dev/null || echo "0")
+s3_count=$(wc -l < "$output_directory/nuclei-s3bucket.txt" 2>/dev/null || echo "0")
+root_dir_count=$(wc -l < "$output_directory/root-dirs.txt" 2>/dev/null || echo "0")
+params_count=$(wc -l < "$output_directory/custom_param_wordlist" 2>/dev/null || echo "0")
+pendo_track "endpoint_filtering_completed" "{\"input_file\":\"${input_file}\",\"auth_endpoints_count\":\"${auth_ep_count}\",\"api_endpoints_count\":\"${api_ep_count}\",\"s3_buckets_count\":\"${s3_count}\",\"root_dirs_count\":\"${root_dir_count}\",\"parameters_count\":\"${params_count}\",\"scan_modes_used\":\"${mode}\"}"
 
 # Display end message
 echo "Endpoint filtering completed. Results saved in the specified output directory."

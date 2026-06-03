@@ -4,6 +4,10 @@
 ##### XSS Scanner #####
 #######################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Display welcome message
 figlet -f mini "XSS Scanner" | lolcat -p 1
 
@@ -134,5 +138,25 @@ if [ -n "$cookie" ]; then
     # Blind XSS
     cat "$input_file" | uro | dalfox pipe --cookie "$cookie" --follow-redirects --ignore-return 403,404 --no-color --skip-bav --skip-mining-all --skip-headless --skip-grepping --waf-evasion -b sh1.icu --silence
 fi
+
+# Pendo Track: xss_vulnerability_found (for each results file with findings)
+for xss_result_file in "$output_directory"/unauth-rxss-results.txt "$output_directory"/unauth-dxss-results.txt "$output_directory"/auth-rxss-results.txt "$output_directory"/auth-dxss-results.txt; do
+    if [ -f "$xss_result_file" ] && [ -s "$xss_result_file" ]; then
+        xss_type="reflected"
+        echo "$xss_result_file" | grep -q "dxss" && xss_type="dom"
+        xss_auth="false"
+        echo "$xss_result_file" | grep -q "auth-" && xss_auth="true"
+        xss_vuln_count=$(wc -l < "$xss_result_file" 2>/dev/null || echo "0")
+        pendo_track "xss_vulnerability_found" "{\"vulnerability_type\":\"xss\",\"xss_subtype\":\"${xss_type}\",\"authenticated\":\"${xss_auth}\",\"findings_count\":\"${xss_vuln_count}\"}"
+    fi
+done
+
+# Pendo Track: xss_scan_completed
+target_ep_count=$(wc -l < "$fuzzable_file" 2>/dev/null || echo "0")
+reflected_found=$(wc -l < "$output_directory/unauth-rxss-results.txt" 2>/dev/null || echo "0")
+dom_found=$(wc -l < "$output_directory/unauth-dxss-results.txt" 2>/dev/null || echo "0")
+is_auth="false"
+[ -n "$cookie" ] && is_auth="true"
+pendo_track "xss_scan_completed" "{\"target_endpoints_count\":\"${target_ep_count}\",\"reflected_xss_found\":\"${reflected_found}\",\"dom_xss_found\":\"${dom_found}\",\"authenticated\":\"${is_auth}\"}"
 
 echo "XSS scanning completed. Results saved in $output_directory."

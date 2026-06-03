@@ -4,6 +4,10 @@
 ##### HTTP Prober #####
 #######################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Display welcome message
 figlet "HTTP Prober" | lolcat -p 5
 
@@ -119,6 +123,14 @@ case $choice in
         exit 1
         ;;
 esac
+
+# Pendo Track: http_probing_completed
+input_hosts_count=$(wc -l < "$input_file" 2>/dev/null || echo "0")
+live_count=0
+for f in "$output_directory"/200-urls.txt "$output_directory"/3xx-urls.txt "$output_directory"/401-403-404-urls.txt "$output_directory"/urls.txt; do
+    [ -f "$f" ] && live_count=$((live_count + $(wc -l < "$f" 2>/dev/null || echo "0")))
+done
+pendo_track "http_probing_completed" "{\"input_hosts_count\":\"${input_hosts_count}\",\"live_hosts_count\":\"${live_count}\",\"status_code_filter\":\"${choice}\",\"ports_scanned\":\"80,8080,8000,8888,8081,443,4433,8443,8444\"}"
 
 # Display end message
 echo "Probing completed. Results saved in:"

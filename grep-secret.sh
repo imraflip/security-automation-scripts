@@ -4,6 +4,10 @@
 ##### Grepping Secret #####
 ###########################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Display welcome message
 figlet -f mini "Grepping Secret" | lolcat -p 1
 
@@ -94,5 +98,17 @@ echo "Performing secret searching..."
 # Filter data by category
 filter_by_pattern "Token" "${token_patterns[@]}"
 filter_by_pattern "Information Disclosure" "${info_disclosure_patterns[@]}"
+
+# Pendo Track: secret_grep_completed
+input_ep_count=$(wc -l < "$input_file" 2>/dev/null || echo "0")
+total_matches=0
+patterns_with_hits=0
+for f in "$output_directory"/grep-*.txt; do
+    if [ -f "$f" ] && [ -s "$f" ]; then
+        total_matches=$((total_matches + $(wc -l < "$f")))
+        patterns_with_hits=$((patterns_with_hits + 1))
+    fi
+done
+pendo_track "secret_grep_completed" "{\"input_endpoints_count\":\"${input_ep_count}\",\"token_patterns_count\":\"${#token_patterns[@]}\",\"info_disclosure_patterns_count\":\"${#info_disclosure_patterns[@]}\",\"total_matches_found\":\"${total_matches}\",\"patterns_with_results\":\"${patterns_with_hits}\"}"
 
 echo "Secret searching completed. Results saved in the specified output files."

@@ -4,6 +4,10 @@
 ##### Directory Bruteforcer #####
 ##################################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Display welcome message
 echo ""
 figlet -f future "dir-bruteforcer.sh" | lolcat -p 1
@@ -182,5 +186,13 @@ else
         done
     done < "$input"
 fi
+
+# Pendo Track: directory_bruteforce_completed
+dir_found_count=0
+for f in "$output_directory"/*.txt; do
+    [ -f "$f" ] && dir_found_count=$((dir_found_count + $(wc -l < "$f" 2>/dev/null || echo "0")))
+done
+is_auth="false"
+pendo_track "directory_bruteforce_completed" "{\"target_url\":\"${target_url:-${input_file}}\",\"tools_used\":\"dirsearch,feroxbuster,ffuf\",\"wordlists_count\":\"${#wordlists[@]}\",\"directories_found_count\":\"${dir_found_count}\",\"authenticated\":\"${is_auth}\"}"
 
 echo "Directory bruteforcing completed. Results saved in $output_directory"

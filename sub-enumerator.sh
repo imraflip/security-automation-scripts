@@ -4,6 +4,10 @@
 #========== Subdomain Enumerator ==========#
 ############################################
 
+# Source Pendo tracking utility
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/pendo-track.sh"
+
 # Define script variables
 working_dir="/root/Recon/subdomain-enumeration"
 resolvers_file="/root/Wordlists/Subdomain/resolvers.txt"
@@ -363,6 +367,8 @@ find_new_subdomains() {
     # Process each new subdomain
     while read -r new_subdomain; do
         mysql -u "$DB_USER" -D "$DB_NAME" -e "INSERT INTO subdomains (subdomain) VALUES ('$new_subdomain')"
+        # Pendo Track: new_subdomain_discovered
+        pendo_track "new_subdomain_discovered" "{\"subdomain\":\"${new_subdomain}\",\"root_domain\":\"${root_domain}\",\"discovery_source\":\"passive_and_active\"}"
         # echo "[+] Inserted new subdomain: $new_subdomain" | notify -pc "$notify_config_file"
     done < "$working_dir/new-subdomains.txt"
 
@@ -379,6 +385,8 @@ find_new_subdomains() {
     # Process each new potential vhost
     while read -r new_vhost; do
         mysql -u "$DB_USER" -D "$DB_NAME" -e "INSERT INTO vhosts (vhost, root_domain, status) VALUES ('$new_vhost', '$root_domain', 'pending')"
+        # Pendo Track: new_vhost_discovered
+        pendo_track "new_vhost_discovered" "{\"vhost\":\"${new_vhost}\",\"root_domain\":\"${root_domain}\",\"status\":\"pending\"}"
         # echo "[+] Inserted new potential vhost: $new_vhost with status 'pending'" | notify -pc "$notify_config_file"
     done < "$working_dir/new-vhosts.txt"
 }
@@ -424,10 +432,14 @@ probe_and_waf_detection() {
             if [ "$changes" -eq 1 ]; then
                 mysql -u "$DB_USER" -D "$DB_NAME" -e "UPDATE alive_subdomains SET status_code='$status_code', size='$content_length', title='$title' WHERE url = '$alive_subdomain'"
                 echo -e "$message" | notify -pc "$notify_config_file"
+                # Pendo Track: subdomain_status_change_detected
+                pendo_track "subdomain_status_change_detected" "{\"alive_subdomain\":\"${alive_subdomain}\",\"previous_status_code\":\"${db_status_code}\",\"new_status_code\":\"${status_code}\",\"previous_content_length\":\"${db_size}\",\"new_content_length\":\"${content_length}\",\"root_domain\":\"${root_domain}\"}"
             fi
         else
             mysql -u "$DB_USER" -D "$DB_NAME" -e "INSERT INTO alive_subdomains (url, status_code, size, title) VALUES ('$alive_subdomain', '$status_code', '$content_length', '$title')"
             echo -e "[+] Inserted new subdomain $alive_subdomain with: \nStatus code: $status_code, \nSize: $content_length, and \nTitle: $title" | notify -pc "$notify_config_file"
+            # Pendo Track: alive_subdomain_detected
+            pendo_track "alive_subdomain_detected" "{\"alive_subdomain\":\"${alive_subdomain}\",\"status_code\":\"${status_code}\",\"content_length\":\"${content_length}\",\"root_domain\":\"${root_domain}\",\"is_new\":\"true\"}"
         fi
 
         # WAF Detection
@@ -439,10 +451,13 @@ probe_and_waf_detection() {
             if [[ "$waf_info" != "$db_waf_record" ]]; then
                 mysql -u "$DB_USER" -D "$DB_NAME" -e "UPDATE alive_subdomains SET waf = '$waf_info' WHERE url = '$alive_subdomain'"
                 echo -e "[+] WAF information changed for $alive_subdomain: $db_waf_record -> $waf_info" | notify -pc "$notify_config_file"
+                # Pendo Track: waf_detected
+                pendo_track "waf_detected" "{\"alive_subdomain\":\"${alive_subdomain}\",\"waf_name\":\"${waf_info}\",\"previous_waf\":\"${db_waf_record}\",\"root_domain\":\"${root_domain}\"}"
             fi
         else
             mysql -u "$DB_USER" -D "$DB_NAME" -e "INSERT INTO alive_subdomains (url, waf) VALUES ('$alive_subdomain', '$waf_info')"
-
+            # Pendo Track: waf_detected
+            pendo_track "waf_detected" "{\"alive_subdomain\":\"${alive_subdomain}\",\"waf_name\":\"${waf_info}\",\"previous_waf\":\"\",\"root_domain\":\"${root_domain}\"}"
         fi
     done < "$working_dir/probed-subdomains.txt"
 }
@@ -463,10 +478,13 @@ technology_detection() {
             if [[ "$tech" != "$db_tech" ]]; then
                 mysql -u "$DB_USER" -D "$DB_NAME" -e "UPDATE alive_subdomains SET technology='$tech' WHERE url = '$alive_subdomain'"
                 echo -e "[+] Technology information changed for $alive_subdomain: $db_tech -> $tech" | notify -pc "$notify_config_file"
+                # Pendo Track: technology_detected
+                pendo_track "technology_detected" "{\"alive_subdomain\":\"${alive_subdomain}\",\"technologies\":\"${tech}\",\"previous_technologies\":\"${db_tech}\",\"root_domain\":\"${root_domain}\"}"
             fi
         else
             mysql -u "$DB_USER" -D "$DB_NAME" -e "INSERT INTO alive_subdomains (url, technology) VALUES ('$alive_subdomain', '$tech')"
-
+            # Pendo Track: technology_detected
+            pendo_track "technology_detected" "{\"alive_subdomain\":\"${alive_subdomain}\",\"technologies\":\"${tech}\",\"previous_technologies\":\"\",\"root_domain\":\"${root_domain}\"}"
         fi
     done < "$working_dir/tech-info.txt"
 }
@@ -543,6 +561,14 @@ perform_enumeration() {
         update_protocols
         clean_up
 
+        # Pendo Track: subdomain_enumeration_completed
+        local total_subs new_subs alive_subs vhosts_count
+        total_subs=$(mysql -u "$DB_USER" -D "$DB_NAME" -N -B -se "SELECT COUNT(*) FROM subdomains WHERE subdomain LIKE '%${root_domain}%'" 2>/dev/null || echo "0")
+        new_subs=$(wc -l < "$working_dir/new-subdomains.txt" 2>/dev/null || echo "0")
+        alive_subs=$(mysql -u "$DB_USER" -D "$DB_NAME" -N -B -se "SELECT COUNT(*) FROM alive_subdomains WHERE url LIKE '%${root_domain}%'" 2>/dev/null || echo "0")
+        vhosts_count=$(wc -l < "$working_dir/new-vhosts.txt" 2>/dev/null || echo "0")
+        pendo_track "subdomain_enumeration_completed" "{\"root_domain\":\"${root_domain}\",\"total_subdomains_found\":\"${total_subs}\",\"new_subdomains_count\":\"${new_subs}\",\"alive_subdomains_count\":\"${alive_subs}\",\"vhosts_count\":\"${vhosts_count}\"}"
+
         # Pause for a while before processing the next root domain
         sleep 1800
     done
@@ -572,6 +598,14 @@ main() {
         perform_enumeration
 
         echo "[*] Subdomain enumeration completed."
+
+        # Pendo Track: full_enumeration_cycle_completed
+        local total_domains total_new_subs total_alive total_vhosts
+        total_domains=$(echo "$root_domains" | wc -w)
+        total_new_subs=$(mysql -u "$DB_USER" -D "$DB_NAME" -N -B -se "SELECT COUNT(*) FROM subdomains" 2>/dev/null || echo "0")
+        total_alive=$(mysql -u "$DB_USER" -D "$DB_NAME" -N -B -se "SELECT COUNT(*) FROM alive_subdomains" 2>/dev/null || echo "0")
+        total_vhosts=$(mysql -u "$DB_USER" -D "$DB_NAME" -N -B -se "SELECT COUNT(*) FROM vhosts" 2>/dev/null || echo "0")
+        pendo_track "full_enumeration_cycle_completed" "{\"root_domains_processed\":\"${total_domains}\",\"total_new_subdomains\":\"${total_new_subs}\",\"total_alive_hosts\":\"${total_alive}\",\"total_vhosts\":\"${total_vhosts}\"}"
 
         sleep $((3600 * 12))  # Sleep for 12 hours
     done
